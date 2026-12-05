@@ -1,6 +1,7 @@
 """Agent Orchestrator — the main agentic loop."""
 
 import json
+import re
 import sys
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -84,8 +85,21 @@ class HospitalAgentOrchestrator:
         }
 
         message_lower = message.lower()
+
+        def matches(kw: str) -> bool:
+            # A plain substring test made "er" (emergency room) fire inside "where",
+            # "number", "refer", etc. English keywords must start at a word boundary;
+            # short ones (<= 3 letters: er, lab, mri) must also end there (plural "s" ok),
+            # while longer ones may carry a suffix ("pediatric" matches "pediatrics").
+            # Arabic keywords stay substring matches because prefixes attach to words.
+            if not kw.isascii():
+                return kw in message_lower
+            start = r"(?<![a-z0-9])" + re.escape(kw)
+            end = r"s?(?![a-z0-9])" if len(kw) <= 3 else ""
+            return re.search(start + end, message_lower) is not None
+
         for dept_id, keywords in dept_keywords.items():
-            if any(kw in message_lower for kw in keywords):
+            if any(matches(kw) for kw in keywords):
                 return dept_id
         return None
 

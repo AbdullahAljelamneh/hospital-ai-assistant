@@ -133,6 +133,8 @@ hospital-ai-assistant/
 ├── mcp_server/
 │   ├── server.py                    # FastMCP server exposing hospital tools
 │   └── hospital_tools.py           # Tool implementations (simulated hospital backend)
+├── voice/
+│   └── elevenlabs_server.py         # FastAPI webhooks: ElevenLabs voice agent → RAG + tools
 ├── evals/
 │   ├── run_evals.py                 # Eval runner with category-level reporting
 │   ├── scorers.py                   # Scoring functions for each eval category
@@ -207,6 +209,15 @@ python mcp_server/server.py
 ```
 
 Exposes hospital tools via MCP stdio transport for integration with any MCP-compatible client.
+
+### 7. Talk to it (ElevenLabs voice agent)
+
+```bash
+export ELEVENLABS_WEBHOOK_SECRET="a-long-random-string"
+uvicorn voice.elevenlabs_server:app --port 8000
+```
+
+An ElevenLabs agent handles the voice; its tools call `voice/elevenlabs_server.py`, which runs the RAG search and hospital tools. Full walkthrough and agent prompt: [`docs/elevenlabs_setup.md`](docs/elevenlabs_setup.md).
 
 ---
 
