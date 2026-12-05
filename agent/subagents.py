@@ -11,7 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config.settings import LLM_MODEL_FAST, TEMPERATURE, ESCALATION_KEYWORDS
+from config.settings import LLM_MODEL_FAST, TEMPERATURE
+from agent.emergency import find_emergency_trigger
 from agent.prompts.triage_prompt import TRIAGE_PROMPT
 from agent.prompts.scheduling_prompt import SCHEDULING_PROMPT
 
@@ -39,16 +40,15 @@ class TriageSubagent:
         self.client = client
 
     def classify(self, message: str) -> TriageResult:
-        message_lower = message.lower()
-        for keyword in ESCALATION_KEYWORDS:
-            if keyword in message_lower:
-                return TriageResult(
-                    urgency=Urgency.CRITICAL,
-                    category="emergency",
-                    reasoning=f"Keyword match: '{keyword}'",
-                    recommended_department="emergency",
-                    escalate_to_human=True,
-                )
+        trigger = find_emergency_trigger(message)
+        if trigger:
+            return TriageResult(
+                urgency=Urgency.CRITICAL,
+                category="emergency",
+                reasoning=f"Keyword match: '{trigger}'",
+                recommended_department="emergency",
+                escalate_to_human=True,
+            )
 
         response = self.client.chat.completions.create(
             model=LLM_MODEL_FAST,

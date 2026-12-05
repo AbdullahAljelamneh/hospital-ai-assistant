@@ -8,27 +8,22 @@ import sys
 from pathlib import Path
 
 import chromadb
-from chromadb.utils import embedding_functions
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from config.settings import (
-    EMBEDDING_MODEL,
     CHROMA_COLLECTION,
     CHROMA_PERSIST_DIR,
     CHUNK_SIZE,
     CHUNK_OVERLAP,
 )
 from rag.chunker import chunk_markdown
+from rag.embeddings import embed_passages
 
 
 def ingest_documents(docs_dir: str = "data/sample_docs"):
     """Read, chunk, and embed all markdown docs into ChromaDB."""
 
     client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
-
-    embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-        model_name=EMBEDDING_MODEL
-    )
 
     try:
         client.delete_collection(CHROMA_COLLECTION)
@@ -37,8 +32,11 @@ def ingest_documents(docs_dir: str = "data/sample_docs"):
 
     collection = client.create_collection(
         name=CHROMA_COLLECTION,
-        embedding_function=embedding_fn,
-        metadata={"description": "Hospital knowledge base for AI call center"},
+        embedding_function=None,  # vectors are computed in rag/embeddings.py
+        metadata={
+            "description": "Hospital knowledge base for AI call center",
+            "hnsw:space": "cosine",  # distance = 1 - cosine similarity
+        },
     )
 
     all_chunks = []
@@ -60,6 +58,7 @@ def ingest_documents(docs_dir: str = "data/sample_docs"):
     collection.add(
         ids=[c.chunk_id for c in all_chunks],
         documents=[c.text for c in all_chunks],
+        embeddings=embed_passages([c.text for c in all_chunks]),
         metadatas=[{"source": c.source, "section": c.section} for c in all_chunks],
     )
 

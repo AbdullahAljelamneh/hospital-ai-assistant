@@ -5,15 +5,14 @@ from pathlib import Path
 from dataclasses import dataclass
 
 import chromadb
-from chromadb.utils import embedding_functions
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from config.settings import (
-    EMBEDDING_MODEL,
     CHROMA_COLLECTION,
     CHROMA_PERSIST_DIR,
     TOP_K_RETRIEVAL,
 )
+from rag.embeddings import embed_query
 
 
 @dataclass
@@ -29,11 +28,8 @@ class HospitalRetriever:
 
     def __init__(self):
         self.client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
-        self.embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name=EMBEDDING_MODEL
-        )
         self.collection = self.client.get_collection(
-            name=CHROMA_COLLECTION, embedding_function=self.embedding_fn
+            name=CHROMA_COLLECTION, embedding_function=None
         )
 
     def retrieve(
@@ -41,7 +37,7 @@ class HospitalRetriever:
     ) -> list[RetrievalResult]:
         """Find the most relevant chunks for a query."""
         results = self.collection.query(
-            query_texts=[query],
+            query_embeddings=[embed_query(query)],
             n_results=top_k,
             include=["documents", "metadatas", "distances"],
         )
