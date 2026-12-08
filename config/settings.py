@@ -47,6 +47,13 @@ ESCALATION_KEYWORDS = [
     "نزيف لا يتوقف",
     "ينزف بشدة",
     "تنزف بشدة",
+    # fainting / unconscious
+    "اغمى عليه",
+    "اغمى عليها",
+    "مغمى عليه",
+    "مغمى عليها",
+    "فاقد الوعي",
+    "فقد الوعي",
 ]
 # Tier 1 phrases that need a little context (regular expressions, case-insensitive).
 ESCALATION_PATTERNS = [
@@ -58,6 +65,13 @@ ESCALATION_PATTERNS = [
     # a stroke happening now, or its visible sign
     r"\b(having|suffering)\s+(a\s+)?stroke",
     r"\bface\b.{0,15}\bdroop|\bdroop\w*\s+face",
+    # cannot breathe / not breathing
+    r"\b(can'?t|cannot|can\s+not|unable\s+to|struggling\s+to)\s+breathe?\b",
+    r"\b(not|stopped)\s+breathing\b",
+    r"\b(trouble|difficulty)\s+breathing\b",
+    # Arabic breathing phrases (written without hamza: the text is normalised first)
+    r"(مش قادره?|ما (بقدر|بيقدر|بتقدر|عم)|مش عم|لا (استطيع|يستطيع|تستطيع))\s+(ان\s+)?[اتي]تنفس",
+    r"(?<!\S)لا [يت]تنفس",
 ]
 
 # --- Eval Config ---

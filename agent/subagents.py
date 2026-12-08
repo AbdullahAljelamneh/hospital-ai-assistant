@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 
 from openai import OpenAI
@@ -11,10 +12,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config.settings import LLM_MODEL_FAST, TEMPERATURE
+from config.settings import LLM_MODEL_FAST, MAX_AGENT_STEPS, TEMPERATURE
 from agent.emergency import find_emergency_trigger
 from agent.prompts.triage_prompt import TRIAGE_PROMPT
 from agent.prompts.scheduling_prompt import SCHEDULING_PROMPT
+from mcp_server.hospital_tools import book_appointment, check_appointment_availability
 
 
 class Urgency(Enum):
@@ -86,6 +88,55 @@ class TriageSubagent:
             )
 
 
+def _tool(name: str, description: str, params: dict, required: list) -> dict:
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": {k: {"type": "string", "description": v} for k, v in params.items()},
+                "required": required,
+            },
+        },
+    }
+
+
+SCHEDULING_TOOLS = [
+    _tool(
+        "check_available_slots",
+        "List open appointment slots for a department.",
+        {"department_id": "Department ID", "date": "YYYY-MM-DD, optional"},
+        ["department_id"],
+    ),
+    _tool(
+        "schedule_appointment",
+        "Book a slot. Only after the caller confirmed department, date, time and full name.",
+        {
+            "department_id": "Department ID",
+            "date": "YYYY-MM-DD",
+            "time": "HH:MM",
+            "patient_name": "Caller's full name",
+        },
+        ["department_id", "date", "time", "patient_name"],
+    ),
+]
+
+
+def _run_scheduling_tool(name: str, arguments: str) -> dict:
+    functions = {
+        "check_available_slots": check_appointment_availability,
+        "schedule_appointment": book_appointment,
+    }
+    if name not in functions:
+        return {"error": f"Unknown tool: {name}"}
+    try:
+        return functions[name](**json.loads(arguments or "{}"))
+    except (json.JSONDecodeError, TypeError, AttributeError) as e:
+        return {"error": f"Bad arguments for {name}: {e}"}
+
+
 class SchedulingSubagent:
     """Handles appointment booking conversations."""
 
@@ -95,25 +146,38 @@ class SchedulingSubagent:
     def handle(
         self, message: str, context: str = "", conversation_history: list = None
     ) -> str:
-        messages = conversation_history or []
-        messages.append({"role": "user", "content": message})
-
-        response = self.client.chat.completions.create(
-            model=LLM_MODEL_FAST,
-            max_tokens=500,
-            temperature=TEMPERATURE,
-            messages=[
-                {
-                    "role": "system",
-                    "content": SCHEDULING_PROMPT.format(
-                        context=context, message=message
-                    ),
-                },
-                *messages,
-            ],
+        # conversation_history already ends with the current message.
+        history = conversation_history or [{"role": "user", "content": message}]
+        system = SCHEDULING_PROMPT.format(
+            context=context, today=datetime.now().strftime("%A %Y-%m-%d")
         )
+        messages = [{"role": "system", "content": system}, *history]
 
-        return response.choices[0].message.content
+        for _ in range(MAX_AGENT_STEPS):
+            response = self.client.chat.completions.create(
+                model=LLM_MODEL_FAST,
+                max_tokens=500,
+                temperature=TEMPERATURE,
+                messages=messages,
+                tools=SCHEDULING_TOOLS,
+            )
+            reply = response.choices[0].message
+            if not reply.tool_calls:
+                return reply.content
+
+            messages.append(reply.model_dump(exclude_none=True))
+            for call in reply.tool_calls:
+                result = _run_scheduling_tool(call.function.name, call.function.arguments)
+                print(f"  Tool: {call.function.name} -> {result}")
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps(result),
+                    }
+                )
+
+        return "I'm having trouble completing the booking. Let me connect you with a person."
 
 
 class FAQSubagent:
