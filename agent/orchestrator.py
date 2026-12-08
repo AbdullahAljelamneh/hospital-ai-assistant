@@ -11,7 +11,7 @@ from openai import OpenAI
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from config.settings import LLM_MODEL, LLM_MODEL_FAST, TEMPERATURE, OPENROUTER_API_KEY
-from agent.prompts.system_prompt import ORCHESTRATOR_SYSTEM_PROMPT, ROUTING_PROMPT
+from agent.prompts.system_prompt import ROUTING_PROMPT
 from agent.subagents import TriageSubagent, SchedulingSubagent, FAQSubagent, Urgency
 from rag.retriever import HospitalRetriever
 from mcp_server.hospital_tools import (
@@ -74,7 +74,7 @@ class HospitalAgentOrchestrator:
     def _extract_department(self, message: str) -> str | None:
         dept_keywords = {
             "emergency": ["emergency", "er", "طوارئ"],
-            "internal_medicine": ["internal", "medicine", "باطنية"],
+            "internal_medicine": ["internal", "باطنية"],
             "cardiology": ["cardiology", "heart", "cardiac", "قلب"],
             "orthopedics": ["orthopedic", "bone", "joint", "fracture", "عظام"],
             "pediatrics": ["pediatric", "children", "child", "kids", "أطفال"],
@@ -141,13 +141,26 @@ class HospitalAgentOrchestrator:
         # Step 3: Intent classification
         print("Classifying intent...")
         intent = self._classify_intent(message)
+        # A short reply during a booking ("Sunday at 10, my name is Sara") has no clear
+        # intent on its own, so stay with the booking.
+        if intent == "GENERAL" and self.state.current_intent == "APPOINTMENT":
+            intent = "APPOINTMENT"
         self.state.current_intent = intent
         print(f"  Intent: {intent}")
 
         # Step 4: Route to subagent
         response = ""
 
-        if intent == "APPOINTMENT":
+        if intent == "EMERGENCY":
+            result = self._execute_tool(
+                "transfer_to_human",
+                reason="Intent classifier detected an emergency",
+                urgency="critical",
+            )
+            self.state.escalated = True
+            response = f"I'm transferring you to our emergency team right away. Please stay on the line. {result['message']}"
+
+        elif intent == "APPOINTMENT":
             print("Routing to Scheduling subagent")
             rag_results = self.retriever.retrieve(message, top_k=2)
             context = self.retriever.format_context(rag_results)
@@ -160,10 +173,14 @@ class HospitalAgentOrchestrator:
             if dept:
                 result = self._execute_tool("lookup_department", department_id=dept)
                 if "error" not in result:
+                    wait = (
+                        f"Estimated wait time is about {result['estimated_wait_minutes']} minutes. "
+                        if result["status"] == "open"
+                        else ""
+                    )
                     response = (
                         f"The {result['department']} is currently {result['status']}. "
-                        f"Estimated wait time is about {result['estimated_wait_minutes']} minutes. "
-                        f"You can reach them at {result['phone']}."
+                        f"{wait}You can reach them at {result['phone']}."
                     )
                 else:
                     response = result["error"]

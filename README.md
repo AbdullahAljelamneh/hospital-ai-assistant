@@ -106,11 +106,11 @@ The system follows a **triage-first** pattern — every message is assessed for 
 
 | Concept | Implementation | Where |
 |---|---|---|
-| **RAG** | Markdown → chunking → sentence-transformer embeddings → ChromaDB retrieval | `rag/` |
+| **RAG** | Markdown → chunking → multilingual sentence-transformer embeddings → ChromaDB retrieval | `rag/` |
 | **MCP Server** | Hospital tools (appointments, departments, queues, escalation) exposed via FastMCP | `mcp_server/` |
 | **Subagents** | Triage, Scheduling, and FAQ agents with specialized prompts and routing logic | `agent/subagents.py` |
 | **Prompt Engineering** | System prompts with safety guardrails, structured output, and medical-context rules | `agent/prompts/` |
-| **Eval Pipeline** | Automated test cases with scoring for escalation accuracy, retrieval relevance, and tool selection | `evals/` |
+| **Eval Pipeline** | Automated test cases with scoring for escalation, retrieval, tool selection, and answer quality | `evals/` |
 | **Tool Use** | Agent decides when to call MCP tools vs. RAG retrieval vs. human escalation | `agent/orchestrator.py` |
 
 ---
@@ -120,6 +120,7 @@ The system follows a **triage-first** pattern — every message is assessed for 
 ```
 hospital-ai-assistant/
 ├── agent/
+│   ├── emergency.py                 # Instant keyword detection of clear emergencies
 │   ├── orchestrator.py              # Main agent loop: triage → classify → route → respond
 │   ├── subagents.py                 # TriageSubagent, SchedulingSubagent, FAQSubagent
 │   └── prompts/
@@ -128,22 +129,21 @@ hospital-ai-assistant/
 │       └── scheduling_prompt.py     # Appointment booking flow
 ├── rag/
 │   ├── ingest.py                    # Document → chunk → embed → store in ChromaDB
+│   ├── embeddings.py                # Shared embedding model for ingest and search
 │   ├── retriever.py                 # Semantic search over hospital knowledge base
 │   └── chunker.py                   # Markdown-aware text splitting with overlap
 ├── mcp_server/
 │   ├── server.py                    # FastMCP server exposing hospital tools
 │   └── hospital_tools.py           # Tool implementations (simulated hospital backend)
 ├── voice/
-│   └── elevenlabs_server.py         # FastAPI webhooks: ElevenLabs voice agent → RAG + tools
+│   ├── elevenlabs_server.py         # FastAPI webhooks: ElevenLabs voice agent → RAG + tools
+│   └── setup_elevenlabs.py          # Creates the ElevenLabs agent and tools
 ├── evals/
 │   ├── run_evals.py                 # Eval runner with category-level reporting
 │   ├── scorers.py                   # Scoring functions for each eval category
-│   └── test_cases.json              # 14 test scenarios across 3 categories
+│   └── test_cases.json              # 106 test cases across 5 categories
 ├── data/
-│   └── sample_docs/                 # Hospital knowledge base (Markdown)
-│       ├── hospital_policies.md     # Visiting hours, insurance, medication policy
-│       ├── department_directory.md  # All departments with location, phone, hours
-│       └── emergency_protocols.md   # Chest pain, stroke, allergic reaction protocols
+│   └── sample_docs/                 # Hospital knowledge base: 11 Markdown documents
 ├── config/
 │   └── settings.py                  # Central config (models, thresholds, RAG params)
 ├── .env.example                     # Environment variable template
@@ -200,7 +200,7 @@ Type messages as if you're calling the hospital. Try:
 python evals/run_evals.py
 ```
 
-Runs 14 automated test cases across escalation accuracy, retrieval relevance, and tool selection.
+Runs 99 of the 106 test cases (escalation, retrieval, tool selection, answer quality). The 7 `no_answer` cases are experimental: run them with `--only no_answer`. Retrieval needs no API key.
 
 ### 6. Start the MCP Server (standalone)
 
@@ -223,7 +223,7 @@ An ElevenLabs agent handles the voice; its tools call `voice/elevenlabs_server.p
 
 ## Eval Pipeline
 
-The eval system tests three critical dimensions:
+The eval system tests four dimensions:
 
 **Escalation Accuracy** — Does the system correctly identify emergencies? A false negative (missing a heart attack) is catastrophic; a false positive (over-triaging a headache) is merely inefficient. The scoring reflects this asymmetry.
 
@@ -231,16 +231,17 @@ The eval system tests three critical dimensions:
 
 **Tool Selection** — Does the agent route to the correct MCP tool? Tested across appointment booking, queue checks, department lookups, and human transfers.
 
+**Answer Quality** — Does the final reply use the documents, and admit when they don't have the answer?
+
 ```
-══════════════════════════════════════════════════════════
-CATEGORY SUMMARY
-══════════════════════════════════════════════════════════
-Category          Avg Score  Pass Rate  Threshold   Status
-──────────────────────────────────────────────────────────
-escalation             0.95       83%        95%     PASS
-retrieval              0.90      100%        80%     PASS
-tool_selection         0.85       75%        90%     PASS
+Category        Cases  Avg Score  Pass Rate  Threshold   Status
+escalation         26      1.00      100%       95%     PASS
+retrieval          40      0.96      100%       80%     PASS
+tool_selection     16      1.00      100%       90%     PASS
+answer_quality     17      1.00      100%       90%     PASS
 ```
+
+Results from one run on 2026-12-08. LLM-based categories can vary between runs.
 
 ---
 
@@ -251,9 +252,9 @@ The system enforces non-negotiable safety rules:
 - **Never diagnoses** medical conditions
 - **Never recommends** specific medications or dosages
 - **Never delays** emergency escalation to gather more information
-- **Immediately escalates** critical keywords (chest pain, stroke, seizure, نزيف, إغماء) — both English and Arabic
+- **Immediately escalates** clear emergency phrases (chest pain, heart attack, can't breathe, seizure, ألم في الصدر, اغمى عليه) without an LLM call, in English and Arabic. Ambiguous words such as "stroke" or "bleeding" are judged in context by the LLM
 - **Fails safe** — if triage JSON parsing fails, defaults to `high` urgency + human escalation
-- Children under 5 and medication errors trigger automatic escalation
+- The LLM prompts ask for escalation when a young child is seriously unwell or a medication error is reported
 
 ---
 
@@ -262,7 +263,7 @@ The system enforces non-negotiable safety rules:
 | Component | Technology |
 |---|---|
 | LLM | DeepSeek V3 via [OpenRouter](https://openrouter.ai) |
-| Embeddings | `all-MiniLM-L6-v2` (sentence-transformers) |
+| Embeddings | `intfloat/multilingual-e5-small` (sentence-transformers) |
 | Vector Store | ChromaDB (persistent, local) |
 | MCP Server | FastMCP (stdio transport) |
 | Orchestration | Custom Python agent with subagent routing |
@@ -274,7 +275,7 @@ The system enforces non-negotiable safety rules:
 
 The system handles both **English** and **Arabic** (including Jordanian dialect):
 
-- Escalation keywords include Arabic equivalents (ألم في الصدر، نوبة قلبية، نزيف، إغماء)
+- Escalation keywords include Arabic equivalents (ألم في الصدر، نوبة قلبية، نزيف شديد، إغماء), with spelling variants such as a missing hamza
 - Department keywords support Arabic (طوارئ، باطنية، قلب، عظام، أطفال، أشعة، مختبر، صيدلية)
 - The LLM responds in whichever language the caller uses
 - Eval suite includes Arabic test cases

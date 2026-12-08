@@ -17,15 +17,31 @@ from config.settings import ESCALATION_KEYWORDS, ESCALATION_PATTERNS
 
 _COMPILED = [re.compile(p, re.IGNORECASE) for p in ESCALATION_PATTERNS]
 
+# A keyword directly after one of these is being denied: "I don't have chest pain".
+# Only direct negation counts ("no, chest pain!" still triggers), and the message still
+# goes on to the LLM triage, which reads the whole sentence.
+_NEGATION = re.compile(
+    r"\b(no|without|not\s+having|(don'?t|do\s+not|doesn'?t|does\s+not)\s+have)\s+(any\s+)?$"
+)
+# Arabic spelling varies a lot in typed and transcribed text.
+_ARABIC_VARIANTS = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ـ": None})
+_ARABIC_MARKS = re.compile("[\u064b-\u065f\u0670]")
+
+
+def _normalise(text: str) -> str:
+    text = text.lower().replace("\u2019", "'")
+    return _ARABIC_MARKS.sub("", text).translate(_ARABIC_VARIANTS)
+
 
 def find_emergency_trigger(text: str) -> str | None:
     """Return the keyword/phrase that makes this a clear emergency, or None."""
-    lowered = text.lower()
+    cleaned = _normalise(text)
     for keyword in ESCALATION_KEYWORDS:
-        if keyword.lower() in lowered:
-            return keyword
+        for found in re.finditer(re.escape(_normalise(keyword)), cleaned):
+            if not _NEGATION.search(cleaned[: found.start()]):
+                return keyword
     for pattern in _COMPILED:
-        match = pattern.search(text)
+        match = pattern.search(cleaned)
         if match:
             return match.group(0)
     return None

@@ -49,6 +49,35 @@ DEPARTMENTS = {
 }
 
 
+# Opening hours from data/sample_docs/department_directory.md as (open, close) 24h clock.
+# Public holidays and Ramadan hours are not modelled.
+SUN_TO_THU = (6, 0, 1, 2, 3)  # datetime.weekday(): Monday is 0, Sunday is 6
+EVERY_DAY = range(7)
+SATURDAY = (5,)
+
+
+def _on(days, opens: int, closes: int) -> dict:
+    return {day: (opens, closes) for day in days}
+
+
+OPENING_HOURS = {
+    "emergency": _on(EVERY_DAY, 0, 24),
+    "internal_medicine": _on(SUN_TO_THU, 8, 17),
+    "cardiology": _on(SUN_TO_THU, 8, 16),
+    "orthopedics": _on(SUN_TO_THU, 8, 17),
+    "pediatrics": {**_on(SUN_TO_THU, 8, 18), **_on(SATURDAY, 9, 13)},
+    "radiology": _on(EVERY_DAY, 7, 21),
+    "laboratory": _on(EVERY_DAY, 7, 22),
+    "pharmacy": _on(EVERY_DAY, 8, 22),
+    "billing": _on(SUN_TO_THU, 8, 16),
+}
+
+
+def is_open(department_id: str, when: datetime) -> bool:
+    hours = OPENING_HOURS[department_id.lower()].get(when.weekday())
+    return hours is not None and hours[0] <= when.hour < hours[1]
+
+
 def get_department_info(department_id: str) -> dict:
     """Look up department details including current wait time."""
     dept = DEPARTMENTS.get(department_id.lower())
@@ -64,7 +93,7 @@ def get_department_info(department_id: str) -> dict:
         "department": dept["name"],
         "phone": dept["phone"],
         "estimated_wait_minutes": current_wait,
-        "status": "open" if 7 <= datetime.now().hour <= 21 else "closed",
+        "status": "open" if is_open(department_id, datetime.now()) else "closed",
     }
 
 
@@ -76,12 +105,25 @@ def check_appointment_availability(department_id: str, date: str = None) -> dict
 
     if date is None:
         target = datetime.now() + timedelta(days=1)
-        while target.weekday() in (4, 5):
+        while target.weekday() not in OPENING_HOURS[department_id.lower()]:
             target += timedelta(days=1)
         date = target.strftime("%Y-%m-%d")
 
+    try:
+        weekday = datetime.strptime(date, "%Y-%m-%d").weekday()
+    except ValueError:
+        return {"error": f"Date '{date}' is not in YYYY-MM-DD format."}
+    hours = OPENING_HOURS[department_id.lower()].get(weekday)
+    if hours is None:
+        return {
+            "department": dept["name"],
+            "date": date,
+            "available_slots": [],
+            "note": "The department is closed on that day.",
+        }
+
     slots = []
-    for hour in [8, 9, 10, 11, 13, 14, 15]:
+    for hour in [h for h in [8, 9, 10, 11, 13, 14, 15] if hours[0] <= h < hours[1]]:
         if random.random() > 0.4:
             slots.append(f"{hour:02d}:00")
         if random.random() > 0.5:
@@ -146,12 +188,12 @@ def escalate_to_human(reason: str, urgency: str = "normal") -> dict:
         },
         "high": {
             "line": "Senior Operator",
-            "phone": "+962-6-555-1000",
+            "phone": "+962-6-555-0000",  # Main Switchboard, 24/7
             "priority": "NEXT AVAILABLE",
         },
         "normal": {
             "line": "General Operator",
-            "phone": "+962-6-555-1001",
+            "phone": "+962-6-555-0000",  # Main Switchboard, 24/7
             "priority": "QUEUE",
         },
     }
