@@ -37,8 +37,8 @@ from evals.scorers import (
 RANK_DEPTH = 5
 
 
-def load_test_cases() -> list[dict]:
-    path = Path(__file__).parent / "test_cases.json"
+def load_test_cases(filename: str = "test_cases.json") -> list[dict]:
+    path = Path(__file__).parent / filename
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
@@ -181,7 +181,7 @@ def run_answer_quality_evals(test_cases: list[dict]) -> list[EvalScore]:
         reply = faq.answer(tc["input"], context)
         verdict = (
             _grade_unanswerable(client, tc["input"], context, reply)
-            if tc["kind"] == "unanswerable"
+            if tc["kind"] != "answerable"
             else None
         )
         scores.append(score_answer_quality(tc, reply, context, verdict))
@@ -331,6 +331,11 @@ def main():
         help="comma list of categories to run: " + ", ".join(CATEGORY_ORDER)
         + " (retrieval and no_answer need no API key; no_answer is experimental and off by default)",
     )
+    parser.add_argument(
+        "--heldout",
+        action="store_true",
+        help="run the held-out cases (heldout_cases.json) instead of the development set",
+    )
     args = parser.parse_args()
     wanted = {c.strip() for c in args.only.split(",") if c.strip()}
     unknown = wanted - set(CATEGORY_ORDER)
@@ -340,7 +345,7 @@ def main():
     print("Hospital AI Assistant - Eval Pipeline")
     print("=" * 50)
 
-    test_cases = load_test_cases()
+    test_cases = load_test_cases("heldout_cases.json" if args.heldout else "test_cases.json")
     print(f"Loaded {len(test_cases)} test cases\n")
 
     runners = {

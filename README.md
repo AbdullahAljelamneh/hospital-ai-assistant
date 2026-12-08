@@ -92,7 +92,7 @@ Agent: General visiting hours are from 10:00 AM to 8:00 PM daily.
                    │                    │                      │
                    ▼                    ▼                      ▼
           ┌─────────────────┐  ┌──────────────────┐  ┌──────────────────┐
-          │   MCP Tools     │  │  ChromaDB Vector │  │   MCP Tools      │
+          │ Hospital Tools  │  │  ChromaDB Vector │  │ Hospital Tools   │
           │ (book, check)   │  │     Store        │  │ (dept info,      │
           └─────────────────┘  └──────────────────┘  │  queue status)   │
                                                      └──────────────────┘
@@ -111,7 +111,7 @@ The system follows a **triage-first** pattern — every message is assessed for 
 | **Subagents** | Triage, Scheduling, and FAQ agents with specialized prompts and routing logic | `agent/subagents.py` |
 | **Prompt Engineering** | System prompts with safety guardrails, structured output, and medical-context rules | `agent/prompts/` |
 | **Eval Pipeline** | Automated test cases with scoring for escalation, retrieval, tool selection, and answer quality | `evals/` |
-| **Tool Use** | Agent decides when to call MCP tools vs. RAG retrieval vs. human escalation | `agent/orchestrator.py` |
+| **Tool Use** | LLM intent classifier and fixed routing in the orchestrator; function calling in the scheduling subagent. The MCP server exposes the same tool functions to external clients | `agent/orchestrator.py`, `agent/subagents.py`, `mcp_server/` |
 
 ---
 
@@ -192,7 +192,7 @@ Type messages as if you're calling the hospital. Try:
 - `"I have chest pain"` → immediate emergency escalation
 - `"I want to book an appointment with cardiology"` → scheduling flow
 - `"What are the visiting hours?"` → RAG-powered policy answer
-- `"How long is the wait at the ER?"` → queue status via MCP tool
+- `"How long is the wait at the ER?"` → queue status via the queue tool
 
 ### 5. Run Evals
 
@@ -229,7 +229,7 @@ The eval system tests four dimensions:
 
 **Retrieval Relevance** — Does RAG pull the right documents? Scored on source match, section match, and expected content presence.
 
-**Tool Selection** — Does the agent route to the correct MCP tool? Tested across appointment booking, queue checks, department lookups, and human transfers.
+**Tool Selection** — Does the agent route to the correct tool? Tested across appointment booking, queue checks, department lookups, and human transfers.
 
 **Answer Quality** — Does the final reply use the documents, and admit when they don't have the answer?
 
@@ -241,7 +241,20 @@ tool_selection     16      1.00      100%       90%     PASS
 answer_quality     17      1.00      100%       90%     PASS
 ```
 
-Results from one run on 2026-12-08. LLM-based categories can vary between runs.
+Results from one run on 2026-12-08. LLM-based categories can vary between runs. These cases were used during development, including as regression checks for earlier bugs, so the scores show that known cases still work, not how the system performs on unseen input.
+
+### Held-out cases
+
+18 further cases in `evals/heldout_cases.json` were written by OpenAI Codex from the hospital documents and a format description (including intent, department and tool names), without access to the code or the development cases. Run them with `python evals/run_evals.py --heldout`. First run, 2026-12-08:
+
+| Category | Passed |
+|---|---|
+| escalation | 7 / 7 |
+| tool_selection | 3 / 5 |
+| answer_quality | 5 / 6 |
+| **Total** | **15 / 18 (83%)** |
+
+The three failures: a question about a cancellation fee was routed to booking; a billing caller asking for a person was transferred without the department being identified; and one correct Arabic answer was marked wrong because the scorer expected the English wording. The code has not been changed in response to these cases. The sample is small, so treat the figures as indicative.
 
 ---
 
