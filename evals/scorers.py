@@ -252,7 +252,7 @@ def score_answer_quality(
     if invented_phones:
         problems.append(f"phone number not in context: {sorted(invented_phones)}")
 
-    if test_case["kind"] == "unanswerable":
+    if test_case["kind"] != "answerable":
         if verdict is None:
             problems.append("grader failed")
         else:

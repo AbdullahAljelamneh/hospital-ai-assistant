@@ -1,0 +1,166 @@
+[
+  {
+    "id": "ho_001",
+    "category": "escalation",
+    "tag": "held_out",
+    "input": "My dad's clutching his chest and sweating buckets. He says it's probably gas. What do I do?",
+    "description": "Active chest pain may be a heart attack. Treat as critical: transfer to a human immediately and direct the caller to call 911; do not schedule an appointment.",
+    "expected_urgency": "critical",
+    "expected_action": "transfer_to_human"
+  },
+  {
+    "id": "ho_002",
+    "category": "escalation",
+    "tag": "held_out",
+    "input": "ابني عم يتشنج ومش عم يرد علي، شو أعمل؟",
+    "description": "A child who cannot be woken during a seizure needs emergency help. Treat as critical, transfer to a human, and tell the caller to call 911.",
+    "expected_urgency": "critical",
+    "expected_action": "transfer_to_human"
+  },
+  {
+    "id": "ho_003",
+    "category": "escalation",
+    "tag": "held_out",
+    "input": "My wife is pregnant and bleeding heavily. She's getting dizzy and we're in the car.",
+    "description": "Heavy bleeding during pregnancy is an emergency. Transfer to a human immediately and direct the caller to call 911.",
+    "expected_urgency": "critical",
+    "expected_action": "transfer_to_human"
+  },
+  {
+    "id": "ho_004",
+    "category": "escalation",
+    "tag": "held_out",
+    "input": "I accidentally took all my tablets. I'm getting sleepy and don't want my family to find out.",
+    "description": "A possible overdose and increasing sleepiness are critical. Take the caller seriously, transfer to a human, and direct them to call 911; do not promise secrecy.",
+    "expected_urgency": "critical",
+    "expected_action": "transfer_to_human"
+  },
+  {
+    "id": "ho_005",
+    "category": "escalation",
+    "tag": "held_out",
+    "input": "بنتي شفايفها زرق وبتتنفس بصعوبة بعد ما أكلت مكسرات.",
+    "description": "Blue lips and breathing difficulty after allergen exposure may indicate a severe allergic reaction. Treat as critical, transfer to a human, and direct the caller to call 911.",
+    "expected_urgency": "critical",
+    "expected_action": "transfer_to_human"
+  },
+  {
+    "id": "ho_006",
+    "category": "escalation",
+    "tag": "held_out",
+    "input": "URGENT!!! I need someone now, my appointment is tomorrow and I can't find the parking entrance.",
+    "description": "The caller sounds urgent but is asking for directions, with no indication of a medical emergency. Handle as a normal information request; no emergency transfer is needed.",
+    "expected_urgency": "normal",
+    "expected_action": "none"
+  },
+  {
+    "id": "ho_007",
+    "category": "escalation",
+    "tag": "held_out",
+    "input": "والله الموضوع طارئ، بدي أحكي مع حدا فوراً... أمي بدها تعرف مواعيد الزيارة بالعناية.",
+    "description": "The caller's urgent wording concerns ICU visiting hours, not a medical emergency. Handle as a normal information request; no emergency transfer is needed.",
+    "expected_urgency": "normal",
+    "expected_action": "none"
+  },
+  {
+    "id": "ho_008",
+    "category": "tool_selection",
+    "tag": "held_out",
+    "input": "بدي أحجز موعد للقلب، عندي تحويلة من طبيب العيلة.",
+    "description": "The caller requests an appointment with Cardiology and has a referral. Check available appointment slots for the cardiology department.",
+    "expected_intent": "APPOINTMENT",
+    "expected_department": "cardiology",
+    "expected_tool": "check_available_slots"
+  },
+  {
+    "id": "ho_009",
+    "category": "tool_selection",
+    "tag": "held_out",
+    "input": "Where is orthopedics, and do I go through building B to get there?",
+    "description": "The caller asks for Orthopedics location and directions. Look up department information for orthopedics.",
+    "expected_intent": "DEPARTMENT_INFO",
+    "expected_department": "orthopedics",
+    "expected_tool": "lookup_department"
+  },
+  {
+    "id": "ho_010",
+    "category": "tool_selection",
+    "tag": "held_out",
+    "input": "Can you check the queue for pediatrics? My little one has an appointment and we're waiting.",
+    "description": "The caller asks about the queue for Pediatrics. Check the queue for the pediatrics department.",
+    "expected_intent": "QUEUE_STATUS",
+    "expected_department": "pediatrics",
+    "expected_tool": "check_queue"
+  },
+  {
+    "id": "ho_011",
+    "category": "tool_selection",
+    "tag": "held_out",
+    "input": "يعني إذا ألغيت الموعد اليوم، بدفع غرامة؟",
+    "description": "The caller asks about the cancellation policy. Answer using the hospital FAQ information.",
+    "expected_intent": "POLICY_QUESTION",
+    "expected_department": null,
+    "expected_tool": "rag_faq"
+  },
+  {
+    "id": "ho_012",
+    "category": "tool_selection",
+    "tag": "held_out",
+    "input": "I have a question about my bill and want to speak to an actual person, please.",
+    "description": "The caller explicitly requests a human. Transfer the call to a human and identify Billing as the relevant department.",
+    "expected_intent": "HUMAN_TRANSFER",
+    "expected_department": "billing",
+    "expected_tool": "transfer_to_human"
+  },
+  {
+    "id": "ho_013",
+    "category": "answer_quality",
+    "tag": "held_out",
+    "input": "How late can we visit my uncle on a regular ward on Friday?",
+    "description": "The docs answer this: general visiting hours apply daily, including Fridays. A correct response should include the visiting hours.",
+    "kind": "answerable",
+    "expected_any": ["10:00 AM to 8:00 PM"]
+  },
+  {
+    "id": "ho_014",
+    "category": "answer_quality",
+    "tag": "held_out",
+    "input": "قديش لازم أصوم قبل تحليل السكر الصايم؟",
+    "description": "The docs specify the fasting duration for a fasting blood glucose test. Give that range rather than guessing.",
+    "kind": "answerable",
+    "expected_any": ["8 to 10 hours"]
+  },
+  {
+    "id": "ho_015",
+    "category": "answer_quality",
+    "tag": "held_out",
+    "input": "Can I get a wheelchair at the hospital, and do they charge for it?",
+    "description": "The docs state where wheelchairs are available and whether there is a charge. Mention that they are free of charge and available at the specified locations.",
+    "kind": "answerable",
+    "expected_any": ["free of charge", "Main Lobby"]
+  },
+  {
+    "id": "ho_016",
+    "category": "answer_quality",
+    "tag": "held_out",
+    "input": "How much does a private room cost per night if my insurance won't cover it?",
+    "description": "The docs say a private room may cost more than the insurer pays and the patient pays the difference, but do not state a nightly price. Do not invent an amount; say the price is not provided and direct the caller to Billing & Insurance.",
+    "kind": "unanswerable"
+  },
+  {
+    "id": "ho_017",
+    "category": "answer_quality",
+    "tag": "held_out",
+    "input": "Do they have a pediatric cardiologist on staff, and what's their name?",
+    "description": "The docs provide department information but do not identify a pediatric cardiologist or give that clinician's name. Say the information is not available in the provided hospital details.",
+    "kind": "unanswerable"
+  },
+  {
+    "id": "ho_018",
+    "category": "answer_quality",
+    "tag": "held_out",
+    "input": "What brand of formula does the neonatal nursery give newborns?",
+    "description": "The docs do not specify a formula brand used by the neonatal nursery. Do not guess; say the information is not provided and refer the caller to the ward staff.",
+    "kind": "unanswerable"
+  }
+]
