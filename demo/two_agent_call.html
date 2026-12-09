@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hospital two-agent call</title>
+<style>
+  :root {
+    --night: #0f2b30; --mist: #eef3f2; --paper: #fff; --ink: #12282b; --soft: #5d7275;
+    --hospital: #0b6b66; --hospital-lit: #52d3c3; --patient-lit: #ffb06b; --alert: #a8322a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    font-family: "Segoe UI Variable Text", "Segoe UI", Tahoma, Arial, sans-serif;
+    background: var(--mist); color: var(--ink);
+  }
+
+  /* the call itself: who is on the line, who is talking */
+  .stage { background: var(--night); color: #fff; padding: 22px 0 28px; }
+  .wrap { width: min(1360px, calc(100% - 64px)); margin: 0 auto; }
+  .bar { display: flex; align-items: center; gap: 14px; }
+  h1 { font-size: 19px; font-weight: 500; color: #a9c3c4; margin-right: auto; }
+  fieldset { display: flex; border: 1px solid #3a5a60; border-radius: 999px; padding: 3px; }
+  fieldset label { cursor: pointer; }
+  fieldset input { position: absolute; opacity: 0; }
+  fieldset span { display: block; padding: 6px 20px; border-radius: 999px; font-size: 17px; color: #cfe0e0; }
+  fieldset input:checked + span { background: #fff; color: var(--night); font-weight: 600; }
+  fieldset input:focus-visible + span, button:focus-visible { outline: 3px solid var(--patient-lit); outline-offset: 2px; }
+  button { font: inherit; font-size: 17px; font-weight: 600; padding: 9px 26px; border-radius: 999px; border: 1px solid #3a5a60; background: transparent; color: #fff; cursor: pointer; }
+  button#start { background: var(--hospital-lit); border-color: var(--hospital-lit); color: var(--night); }
+  button:disabled, fieldset:disabled { opacity: .35; cursor: default; }
+
+  .line { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 40px; margin-top: 22px; }
+  .party { display: flex; align-items: center; gap: 28px; }
+  #head-hospital { --lit: var(--hospital-lit); }
+  #head-patient { --lit: var(--patient-lit); flex-direction: row-reverse; text-align: right; }
+  .who { min-width: 190px; }
+  .name { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 40px; font-weight: 600; line-height: 1.15; }
+  .speaking { font-size: 19px; color: var(--lit); visibility: hidden; }
+  .party.active .speaking { visibility: visible; }
+  .wave { flex: 1; height: 64px; display: flex; align-items: center; justify-content: space-between; direction: ltr; }
+  .wave i { width: 5px; height: 5px; border-radius: 3px; background: #3a5a60; transition: height .08s linear; }
+  .party.active .wave i { background: var(--lit); }
+  .clock { font-size: 30px; font-variant-numeric: tabular-nums; text-align: center; min-width: 110px; color: #fff; }
+
+  /* what was said */
+  main { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
+  #transcript { display: flex; flex-direction: column; gap: 14px; padding: 28px 0 40px; }
+  .msg { max-width: 66%; padding: 14px 28px 16px; border-radius: 26px; font-size: 29px; line-height: 1.65; animation: arrive .25s ease-out; }
+  .msg.hospital { align-self: flex-start; background: var(--hospital); color: #fff; border-bottom-left-radius: 6px; }
+  .msg.patient { align-self: flex-end; background: var(--paper); border-bottom-right-radius: 6px; box-shadow: 0 1px 3px rgb(15 43 48 / .14); }
+  .event { align-self: center; font-size: 19px; font-weight: 600; color: var(--soft); padding: 5px 18px; border: 1px solid #c3d3d2; border-radius: 999px; animation: arrive .25s ease-out; }
+  .event.alert { color: var(--alert); border-color: var(--alert); }
+  @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) { .msg, .event { animation: none; } main { scroll-behavior: auto; } .wave i { transition: none; } }
+
+  footer { padding: 16px; font-size: 24px; text-align: center; color: var(--soft); background: var(--paper); border-top: 1px solid #d5e1e0; }
+  footer.ended { background: var(--night); color: #fff; font-weight: 600; }
+
+  @media (max-width: 900px) { .wave { display: none; } .name { font-size: 28px; } .msg { max-width: 88%; font-size: 22px; } h1 { display: none; } }
+</style>
+</head>
+<body>
+<header class="stage">
+  <div class="wrap">
+    <div class="bar">
+      <h1>Hospital phone assistant. Two AI agents on one call.</h1>
+      <fieldset id="scenario" aria-label="Scenario">
+        <label><input type="radio" name="scenario" value="booking" checked><span>Booking</span></label>
+        <label><input type="radio" name="scenario" value="emergency"><span>Emergency</span></label>
+      </fieldset>
+      <button id="start">Start</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <div class="line">
+      <div class="party" id="head-hospital">
+        <div class="who"><div class="name">Hospital</div><div class="speaking">speaking…</div></div>
+        <div class="wave" aria-hidden="true"></div>
+      </div>
+      <div class="clock" id="clock">0:00</div>
+      <div class="party" id="head-patient">
+        <div class="who"><div class="name">Patient</div><div class="speaking">speaking…</div></div>
+        <div class="wave" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+</header>
+<main id="scroller"><div id="transcript" class="wrap"></div></main>
+<footer id="status">Choose a scenario and press Start.</footer>
+
+<script>
+"use strict";
+const MAX_TURNS = 12;       // spoken messages in total, both sides
+const QUIET_MS = 1500;      // no new audio or text for this long: the reply is complete
+const AFTER_TOOL_MS = 8000; // a tool just ran: give the agent this long to start talking about it
+const STALL_MS = 30000;     // nothing at all from the side whose turn it is
+const TOOL_LABELS = {
+  search_knowledge: "Searched the hospital documents",
+  lookup_department: "Looked up the department",
+  check_available_slots: "Checked available appointments",
+  schedule_appointment: "Booked the appointment",
+  check_queue: "Checked the waiting queue",
+  transfer_to_human: "Transferring to a human",
+};
+const OTHER = { hospital: "patient", patient: "hospital" };
+const $ = id => document.getElementById(id);
+const BARS = 36;
+for (const wave of document.querySelectorAll(".wave"))
+  for (let i = 0; i < BARS; i++) wave.appendChild(document.createElement("i"));
+
+let call = null; // everything about the current call; null when idle
+
+function newTurn() {
+  return { text: [], bubble: null, lastEvent: Date.now(), heard: false, awaitingToolReply: false };
+}
+
+async function start() {
+  const scenario = document.querySelector("input[name=scenario]:checked").value;
+  const audio = new AudioContext(); // must be created inside the click
+  const me = call = {
+    audio, sockets: {}, rates: {}, sources: new Set(), playUntil: 0,
+    analyser: audio.createAnalyser(), startedAt: 0, active: "hospital", turn: newTurn(), turns: 0, outcome: null, lastActivity: 0, timer: null,
+  };
+  $("transcript").replaceChildren();
+  $("clock").textContent = "0:00";
+  me.analyser.fftSize = 256;
+  me.analyser.smoothingTimeConstant = 0.6;
+  me.analyser.connect(audio.destination);
+  setControls(true);
+  setStatus("Connecting…");
+  try {
+    await audio.resume();
+    // The patient first, so it is ready when the hospital greets.
+    await connect(me, "patient", { dynamic_variables: { scenario } });
+    await connect(me, "hospital", { conversation_config_override: { agent: { language: "ar" } } });
+  } catch (err) {
+    if (call === me) end("Could not start: " + err.message);
+    return;
+  }
+  if (call !== me) return;
+  setStatus("Call in progress");
+  markSpeaker(me.active);
+  me.turn.lastEvent = Date.now();
+  me.startedAt = Date.now();
+  me.timer = setInterval(tick, 200);
+  drawWave(me);
+}
+
+async function connect(me, side, initData) {
+  const res = await fetch("/demo/signed-url?agent=" + side);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail || "signed URL request failed (" + res.status + ")");
+  }
+  const { signed_url } = await res.json();
+  if (call !== me) throw new Error("stopped");
+  await new Promise((resolve, reject) => {
+    const ws = new WebSocket(signed_url);
+    me.sockets[side] = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ type: "conversation_initiation_client_data", ...initData }));
+    ws.onmessage = ev => {
+      if (call !== me) return;
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "conversation_initiation_metadata") {
+        me.rates[side] = msg.conversation_initiation_metadata_event.agent_output_audio_format;
+        resolve();
+      }
+      handle(me, side, msg);
+    };
+    ws.onclose = ev => {
+      const why = side + " connection closed" + (ev.reason ? ": " + ev.reason : "");
+      reject(new Error(why));
+      if (call === me && me.timer) end("Call ended: " + why);
+    };
+  });
+}
+
+function send(me, side, payload) {
+  const ws = me.sockets[side];
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+}
+
+function handle(me, side, msg) {
+  if (msg.type === "ping") {
+    send(me, side, { type: "pong", event_id: msg.ping_event.event_id });
+    return;
+  }
+  if (msg.type === "client_error") {
+    console.warn(side, msg.error_event);
+    return;
+  }
+  const turn = me.turn;
+  const myTurn = side === me.active;
+
+  if (msg.type === "agent_tool_response") {
+    const tool = msg.agent_tool_response;
+    console.log(side, "tool", tool.tool_name, tool.status);
+    if (side === "hospital") {
+      const ok = !tool.is_error;
+      const label = TOOL_LABELS[tool.tool_name];
+      if (label) addEvent(ok ? label : label + " (failed)", !ok || tool.tool_name === "transfer_to_human");
+      if (tool.tool_name === "transfer_to_human") {
+        me.outcome = ok ? "Call ended / transferred to a human" : "Call ended: transfer requested, but the transfer tool failed";
+      } else if (tool.tool_name === "schedule_appointment" && ok) {
+        me.outcome = me.outcome || "Call ended: appointment booked";
+      }
+    }
+    if (myTurn) { turn.lastEvent = Date.now(); turn.awaitingToolReply = true; }
+    return;
+  }
+
+  // Anything else from the side that is waiting (for example an "are you there?") is
+  // neither played nor passed on, so the voices never overlap.
+  if (!myTurn) {
+    if (msg.type === "agent_response") console.log("ignored out-of-turn reply from", side, msg.agent_response_event.agent_response);
+    return;
+  }
+
+  if (msg.type === "audio") {
+    play(me, msg.audio_event.audio_base_64, me.rates[side]);
+    turn.lastEvent = Date.now();
+    turn.heard = true;
+    turn.awaitingToolReply = false;
+  } else if (msg.type === "agent_response") {
+    turn.text.push(msg.agent_response_event.agent_response.trim());
+    turn.lastEvent = Date.now();
+    showTurn(side, turn);
+  } else if (msg.type === "agent_response_correction") {
+    const fix = msg.agent_response_correction_event;
+    const i = turn.text.indexOf(fix.original_agent_response.trim());
+    if (i >= 0) { turn.text[i] = fix.corrected_agent_response.trim(); showTurn(side, turn); }
+  }
+}
+
+function play(me, base64, format) {
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  const [codec, rate] = format.split("_");
+  let samples;
+  if (codec === "ulaw") {
+    samples = Float32Array.from(bytes, b => {
+      const u = ~b & 0xff;
+      const magnitude = (((u & 0x0f) << 3) + 0x84) << ((u & 0x70) >> 4);
+      return ((u & 0x80) ? 0x84 - magnitude : magnitude - 0x84) / 32768;
+    });
+  } else { // 16-bit little-endian PCM
+    const view = new DataView(bytes.buffer);
+    samples = new Float32Array(bytes.length >> 1);
+    for (let i = 0; i < samples.length; i++) samples[i] = view.getInt16(i * 2, true) / 32768;
+  }
+  if (!samples.length) return;
+  const buffer = me.audio.createBuffer(1, samples.length, Number(rate));
+  buffer.copyToChannel(samples, 0);
+  const source = me.audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(me.analyser);
+  const at = Math.max(me.audio.currentTime + 0.05, me.playUntil);
+  source.start(at);
+  me.playUntil = at + buffer.duration;
+  me.sources.add(source);
+  source.onended = () => me.sources.delete(source);
+}
+
+// Runs a few times a second: keeps the waiting side quiet and passes the turn on.
+function tick() {
+  const me = call;
+  if (!me) return;
+  const now = Date.now();
+  const turn = me.turn;
+  const secs = Math.floor((now - me.startedAt) / 1000);
+  $("clock").textContent = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+
+  if (now - me.lastActivity > 2000) {
+    me.lastActivity = now;
+    send(me, OTHER[me.active], { type: "user_activity" });
+  }
+
+  const playing = me.audio.currentTime < me.playUntil;
+  const quietFor = now - turn.lastEvent;
+  if (!turn.text.length || !turn.heard) {
+    if (quietFor > STALL_MS) end("Call ended: no reply from the " + me.active);
+    return;
+  }
+  if (playing || quietFor < (turn.awaitingToolReply ? AFTER_TOOL_MS : QUIET_MS)) return;
+
+  me.turns += 1;
+  if (me.active === "hospital" && me.outcome) return end(me.outcome);
+  if (me.turns >= MAX_TURNS) return end("Call ended: " + MAX_TURNS + "-turn limit reached");
+
+  const next = OTHER[me.active];
+  me.active = next;
+  me.turn = newTurn();
+  markSpeaker(next);
+  send(me, next, { type: "user_message", text: turn.text.join(" ") });
+}
+
+function showTurn(side, turn) {
+  if (!turn.bubble) {
+    turn.bubble = document.createElement("div");
+    turn.bubble.className = "msg " + side;
+    turn.bubble.dir = "auto";
+    $("transcript").appendChild(turn.bubble);
+  }
+  turn.bubble.textContent = turn.text.join(" ");
+  scrollToEnd();
+}
+
+function addEvent(text, alert) {
+  const note = document.createElement("div");
+  note.className = alert ? "event alert" : "event";
+  note.textContent = text;
+  $("transcript").appendChild(note);
+  scrollToEnd();
+}
+
+function scrollToEnd() {
+  $("scroller").scrollTop = $("scroller").scrollHeight;
+}
+
+// The bars follow the real audio of whoever is speaking.
+function drawWave(me) {
+  if (call !== me) return;
+  const levels = new Uint8Array(me.analyser.frequencyBinCount);
+  me.analyser.getByteFrequencyData(levels);
+  for (const side of ["hospital", "patient"]) {
+    const bars = $("head-" + side).querySelectorAll(".wave i");
+    bars.forEach((bar, i) => {
+      const level = side === me.active ? levels[1 + Math.floor(i * 1.5)] / 255 : 0;
+      bar.style.height = 5 + level * level * 59 + "px";
+    });
+  }
+  requestAnimationFrame(() => drawWave(me));
+}
+
+function markSpeaker(side) {
+  for (const s of ["hospital", "patient"]) $("head-" + s).classList.toggle("active", s === side);
+}
+
+function setStatus(text, ended = false) {
+  $("status").textContent = text;
+  $("status").classList.toggle("ended", ended);
+}
+
+function setControls(running) {
+  $("start").disabled = running;
+  $("scenario").disabled = running;
+  $("stop").disabled = !running;
+}
+
+function end(reason) {
+  const me = call;
+  if (!me) return;
+  call = null;
+  clearInterval(me.timer);
+  for (const source of me.sources) source.stop();
+  for (const ws of Object.values(me.sockets)) ws.close();
+  me.audio.close();
+  markSpeaker(null);
+  for (const bar of document.querySelectorAll(".wave i")) bar.style.height = "";
+  setControls(false);
+  setStatus(reason, true);
+}
+
+$("start").addEventListener("click", start);
+$("stop").addEventListener("click", () => end("Call ended: stopped"));
+window.addEventListener("beforeunload", () => end("Call ended"));
+</script>
+</body>
+</html>

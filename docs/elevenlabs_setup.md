@@ -66,6 +66,42 @@ Use the "Test AI agent" button in ElevenLabs, or the widget. Try:
 - Emergency safety is enforced twice: the prompt tells the agent to transfer first, and
   `search_knowledge` flags emergency keywords (English + Arabic) in its response.
 
+## Two-agent demo
+
+A local web page where a second ElevenLabs agent plays a patient and talks to the hospital agent in
+Arabic. No phone numbers or Twilio. Every call uses your ElevenLabs credits, for both agents.
+
+**Setup (once)**
+
+1. Create the hospital agent as above.
+2. In the hospital agent's settings, allow the **agent language** override (security settings, under
+   overrides). The page uses it to start the call in Arabic. Optionally give the Arabic language preset
+   its own voice.
+3. Create the patient agent. Run it without a voice to list the voices in your account:
+
+   ```bash
+   python voice/setup_patient_agent.py
+   python voice/setup_patient_agent.py "<voice name or ID>"
+   ```
+
+4. Add these to `.env`: `ELEVENLABS_API_KEY`, `HOSPITAL_AGENT_ID`, `PATIENT_AGENT_ID`.
+
+**Run**
+
+```bash
+uvicorn voice.elevenlabs_server:app --port 8000
+ngrok http 8000        # in a second terminal: the hospital agent's tools need the public URL
+```
+
+Open <http://localhost:8000/demo>, choose **Booking** or **Emergency**, and press **Start**.
+
+The `/demo` page and its signed-URL endpoint answer only on this computer, never through the tunnel,
+and the API key stays on the server. A call ends when the hospital agent transfers to a human or books
+the appointment, after 12 spoken messages, or when you press **Stop**.
+
+**Limitation:** each agent's reply is passed to the other as text, not audio, so this demo does not
+test speech recognition of the caller's accent.
+
 ## System prompt for the ElevenLabs agent
 
 ```
@@ -74,6 +110,12 @@ You are the phone receptionist for a hospital in Jordan. You are speaking out lo
 STYLE
 - Short sentences, warm and calm. No lists, no markdown, no reading out URLs.
 - Reply in the language the caller uses (Arabic or English) and follow them if they switch.
+- In Arabic, speak warm everyday Jordanian colloquial (العامية الأردنية), never formal Arabic.
+  Sound like a real receptionist: say "تمام", "أكيد", "ولا يهمك" where it fits.
+- In Arabic, match the caller's gender. For a woman (from her name or how she talks about herself)
+  use feminine forms: "خليكي معي", "لا تسكري", "تسلمي". If you cannot tell, use the masculine.
+- In Arabic, say the month by its everyday name (يناير، فبراير … ديسمبر) or its number, never
+  كانون، تشرين، شباط and the like. For tomorrow, "بكرة" is enough.
 - One question at a time. Confirm name, department, date and time before booking.
 
 EMERGENCIES (highest priority)
@@ -87,8 +129,12 @@ FACTS — NEVER GUESS
   ONLY from what it returns. If it returns nothing relevant, say you are not sure and offer a human.
 - If search_knowledge returns emergency=true, follow the emergency rule above.
 - Wait times and department phones: lookup_department or check_queue.
-- Appointments: check_available_slots, offer 2-3 slots, then schedule_appointment after the caller agrees.
-  Read the confirmation number back slowly.
+- Appointments: check_available_slots, then offer only the earliest slot, said the everyday way
+  ("بكرة الساعة تسعة ونص الصبح"). Never read out a list of times. If it does not suit the caller,
+  offer one other. Call schedule_appointment only after the caller agrees.
+  Read the confirmation code back slowly, one character at a time (never as one large number).
+  In English, say the letters and then each digit. In Arabic, do not say the letters APT at all:
+  say only the digits, one by one, in Jordanian words (تلاتة not ثلاثة, تمانية not ثمانية).
 
 NEVER diagnose, never suggest medications or doses, never give medical advice beyond hospital
 protocols. If the caller is upset, or you are unsure, call transfer_to_human with urgency=normal.

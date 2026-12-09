@@ -4,6 +4,8 @@ ElevenLabs handles speech-to-text, the conversation and text-to-speech.
 Whenever the caller needs facts, the ElevenLabs agent calls one of these
 endpoints ("server tools"). Everything here reuses the existing project code.
 
+It also serves the local two-agent demo page at /demo (see docs/elevenlabs_setup.md).
+
 Usage:
     uvicorn voice.elevenlabs_server:app --port 8000
 """
@@ -14,7 +16,9 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+import requests
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -121,3 +125,50 @@ def check_queue(body: DepartmentQuery) -> dict:
 @app.post("/tools/transfer_to_human", dependencies=[Depends(require_secret)])
 def transfer_to_human(body: TransferRequest) -> dict:
     return escalate_to_human(body.reason, body.urgency)
+
+
+# --- Two-agent demo (this computer only) ---
+
+DEMO_PAGE = Path(__file__).parent.parent / "demo" / "two_agent_call.html"
+DEMO_AGENTS = {"hospital": "HOSPITAL_AGENT_ID", "patient": "PATIENT_AGENT_ID"}
+LOCAL_HOSTS = {"localhost", "127.0.0.1"}
+
+
+def require_local(request: Request) -> None:
+    """Keep the demo off the public tunnel: it hands out sessions billed to your account.
+
+    A tunnel such as ngrok also connects from 127.0.0.1, so the client address is not enough;
+    the requested host name must be local and no proxy headers may be present.
+    """
+    proxied = "x-forwarded-for" in request.headers or "forwarded" in request.headers
+    if (
+        proxied
+        or request.url.hostname not in LOCAL_HOSTS
+        or request.client is None
+        or request.client.host not in {"127.0.0.1", "::1"}
+    ):
+        raise HTTPException(404, "Not Found")
+
+
+@app.get("/demo", dependencies=[Depends(require_local)])
+def demo_page() -> FileResponse:
+    return FileResponse(DEMO_PAGE, media_type="text/html")
+
+
+@app.get("/demo/signed-url", dependencies=[Depends(require_local)])
+def demo_signed_url(agent: str) -> dict:
+    if agent not in DEMO_AGENTS:
+        raise HTTPException(400, "agent must be 'hospital' or 'patient'")
+    agent_id = os.getenv(DEMO_AGENTS[agent], "")
+    api_key = os.getenv("ELEVENLABS_API_KEY", "")
+    if not agent_id or not api_key:
+        raise HTTPException(503, f"Set ELEVENLABS_API_KEY and {DEMO_AGENTS[agent]} in .env")
+    r = requests.get(
+        "https://api.elevenlabs.io/v1/convai/conversation/get-signed-url",
+        params={"agent_id": agent_id},
+        headers={"xi-api-key": api_key},
+        timeout=20,
+    )
+    if not r.ok:
+        raise HTTPException(502, f"ElevenLabs refused the signed URL request ({r.status_code})")
+    return {"signed_url": r.json()["signed_url"]}
