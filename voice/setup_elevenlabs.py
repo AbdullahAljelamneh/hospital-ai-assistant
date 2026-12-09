@@ -112,8 +112,8 @@ agent = post("agents/create", {
         },
         "tts": {"model_id": "eleven_flash_v2"},
         "language_presets": {"ar": {"overrides": {"agent": {
-            "first_message": "مرحباً، شكراً لاتصالك بالمستشفى. كيف يمكنني مساعدتك؟", "language": "ar"},
-            "tts": {"model_id": "eleven_flash_v2_5"}}}},
+            "first_message": "أهلاً وسهلاً، معك استقبال المستشفى. كيف بقدر أساعدك؟", "language": "ar"},
+            "tts": {"model_id": "eleven_v4_turbo"}}}},
     },
 })
 print("AGENT_ID", agent["agent_id"])
